@@ -23,7 +23,11 @@
 #include "ext4_fmt.h"
 
 #define SECT 512
-#define MAX_LBA 4194303u
+/* Highest LBA the CactOS block layer addresses (BLKDEV_MAX_LBA): 0xFFFFFFFF
+ * 512-byte sectors = 2 TiB.  The old (2^31-1)/512 was a 32-bit byte-offset
+ * leftover that capped the probe at 2 GiB; stat() (64-bit st_size) is the
+ * primary path, this is only the read-probe fallback. */
+#define MAX_LBA 0xFFFFFFFFu
 
 static int  dev_fd = -1;
 static int  quiet;
@@ -69,10 +73,11 @@ static uint64_t probe_capacity(void) {
         return (lo + 1) * 512;   /* bytes */
     }
     /* The doubling ended on the cap, not on a failed read, and MAX_LBA is
-     * still readable: the disk runs past what a 32-bit byte offset addresses.
+     * still readable: the disk runs past the block layer's LBA space.
      * Falling through to `lo + 1` here reported every disk over 2 GiB as a
-     * 1 GiB one, because lo is the last probe step (1 GiB), not the end. */
-    return (uint64_t)(MAX_LBA + 1) * 512;
+     * 1 GiB one, because lo is the last probe step (1 GiB), not the end.
+     * The cast keeps MAX_LBA+1 from wrapping to 0 in unsigned int. */
+    return ((uint64_t)MAX_LBA + 1) * 512;
 }
 
 static void usage(void) {

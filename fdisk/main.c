@@ -34,7 +34,11 @@
 #include "ptab.h"
 
 #define SECT 512
-#define MAX_LBA 4194303u       /* (2^31-1)/512 — CactOS byte-offset limit */
+/* Highest LBA the CactOS block layer addresses (BLKDEV_MAX_LBA): 0xFFFFFFFF
+ * 512-byte sectors = 2 TiB.  The old (2^31-1)/512 was a 32-bit byte-offset
+ * leftover that capped every disk at 2 GiB.  off_t is 64-bit on x86_64, so
+ * lba*512 never wraps. */
+#define MAX_LBA 0xFFFFFFFFu       /* 2 TiB of 512-byte sectors */
 
 static int      g_block;        /* 1 when writing a real CactOS node */
 static char     g_devname[32];  /* kernel name, e.g. "sda"           */
@@ -167,10 +171,11 @@ static uint64_t probe_capacity(void) {
         return lo + 1;   /* sectors */
     }
     /* The doubling ended on the cap, not on a failed read, and MAX_LBA is
-     * still readable: the disk runs past what a 32-bit byte offset addresses.
+     * still readable: the disk runs past the block layer's LBA space.
      * Falling through to `lo + 1` here reported every disk over 2 GiB as a
-     * 1 GiB one, because lo is the last probe step (1 GiB), not the end. */
-    return MAX_LBA + 1;
+     * 1 GiB one, because lo is the last probe step (1 GiB), not the end.
+     * The cast keeps MAX_LBA+1 from wrapping to 0 in unsigned int. */
+    return (uint64_t)MAX_LBA + 1;
 }
 
 static int try_stat(const char *path) {
