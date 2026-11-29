@@ -20,11 +20,10 @@
 #include "fat32_fmt.h"
 
 #define SECT 512
-/* Highest LBA the CactOS block layer addresses (BLKDEV_MAX_LBA): 0xFFFFFFFF
- * 512-byte sectors = 2 TiB.  The old (2^31-1)/512 was a 32-bit byte-offset
- * leftover that capped the probe at 2 GiB; stat() (64-bit st_size) is the
- * primary path, this is only the read-probe fallback. */
-#define MAX_LBA 0xFFFFFFFFu
+/* Highest LBA the tools address: the ATA/AHCI 48-bit LBA space, 0xFFFFFFFFFFFF
+ * 512-byte sectors = 256 TiB.  stat() (64-bit st_size) is the primary size
+ * source; this bounds the read-probe fallback.  off_t is 64-bit. */
+#define MAX_LBA 0xFFFFFFFFFFFFull
 
 static int dev_fd = -1;
 static int quiet;

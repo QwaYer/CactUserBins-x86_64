@@ -34,11 +34,11 @@
 #include "ptab.h"
 
 #define SECT 512
-/* Highest LBA the CactOS block layer addresses (BLKDEV_MAX_LBA): 0xFFFFFFFF
- * 512-byte sectors = 2 TiB.  The old (2^31-1)/512 was a 32-bit byte-offset
- * leftover that capped every disk at 2 GiB.  off_t is 64-bit on x86_64, so
- * lba*512 never wraps. */
-#define MAX_LBA 0xFFFFFFFFu       /* 2 TiB of 512-byte sectors */
+/* Highest LBA the tools address: the ATA/AHCI 48-bit LBA space, 0xFFFFFFFFFFFF
+ * 512-byte sectors = 256 TiB.  The block layer carries 64-bit LBAs, so this is
+ * a probe safety bound, not a device limit.  off_t is 64-bit, so lba*512 stays
+ * well inside it. */
+#define MAX_LBA 0xFFFFFFFFFFFFull
 
 static int      g_block;        /* 1 when writing a real CactOS node */
 static char     g_devname[32];  /* kernel name, e.g. "sda"           */
@@ -347,10 +347,8 @@ static void print_table(const ptab_t *t) {
 
     const char *lbl = t->label == PTAB_MBR ? "MBR" :
                       t->label == PTAB_GPT ? "GPT" : "none";
-    printf("Disk: %u sectors, %s, label: %s\n",
-           (unsigned)(t->disk_sectors > 0xFFFFFFFFull ? 0xFFFFFFFFull
-                                                      : t->disk_sectors),
-           size_buf, lbl);
+    printf("Disk: %llu sectors, %s, label: %s\n",
+           (unsigned long long)t->disk_sectors, size_buf, lbl);
     if (!t->disk_sectors) return;
 
     printf("Number  Start        End          Sectors      Size   Type\n");
