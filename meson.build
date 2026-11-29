@@ -95,7 +95,7 @@ apps = [
   'cp', 'touch',
   'basename', 'dirname', 'realpath', 'which', 'mktemp', 'tty',
   'uname', 'hostname', 'nproc', 'sync', 'env', 'printenv', 'du', 'find',
-  'ps', 'lsmod', 'lspci', 'lsusb', 'dmesg', 'sha256sum', 'sha384sum', 'mount', 'umount',
+  'ps', 'lsmod', 'lspci', 'lsusb', 'i915probe', 'dmesg', 'sha256sum', 'sha384sum', 'mount', 'umount',
   'md5sum', 'sha1sum', 'wljoin', 'ced', 'zmem', 'swapon', 'swapoff',
   'od', 'hexdump', 'strings', 'base64', 'cmp', 'diff', 'nl', 'rev', 'file',
   'tac', 'shuf', 'split', 'fold', 'paste',
@@ -164,6 +164,10 @@ foreach app : apps
   use_common = true
   app_c_args = c_args
   extra_libs = []
+  if app == 'i915probe'
+    # i915probe drives the i915 driver through the kernel DRM uapi headers.
+    app_c_args += '-I' + drmuapi
+  endif
   if standalone_tools.has_key(app)
     sources += files(app / standalone_tools[app])
     use_common = false
