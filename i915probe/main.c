@@ -218,11 +218,14 @@ static int probe_submit(int fd, uint32_t ctx_id) {
      * fetch a zero page instead of the batch. */
     void *q = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
                    (off_t)mo.offset);
-    if (q == MAP_FAILED)
-        return fail("mmap(batch,2)");
-    printf("i915probe: batch object: one map wrote 0x%08x, a second map reads "
-           "0x%08x\n", MI_BATCH_BUFFER_END, ((volatile uint32_t *)q)[0]);
-    munmap(q, 4096);
+    if (q == MAP_FAILED) {
+        printf("i915probe: second mmap of the batch offset failed (errno=%d) — "
+               "offset not re-mappable\n", errno);
+    } else {
+        printf("i915probe: batch object: one map wrote 0x%08x, a second map "
+               "reads 0x%08x\n", MI_BATCH_BUFFER_END, ((volatile uint32_t *)q)[0]);
+        munmap(q, 4096);
+    }
 
     struct drm_i915_gem_exec_object2 eo;
     memset(&eo, 0, sizeof(eo));
