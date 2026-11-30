@@ -211,6 +211,19 @@ static int probe_submit(int fd, uint32_t ctx_id) {
     ((volatile uint32_t *)p)[1] = 0;
     munmap(p, 4096);
 
+    /* The batch object must be *shared*-backed: a second MAP_SHARED mapping of
+     * the same object has to see what the first one wrote.  If the kernel
+     * silently fell back to an anonymous mapping (backing resolution failed,
+     * so no error surfaced), this reads back zero — and the GPU would then
+     * fetch a zero page instead of the batch. */
+    void *q = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
+                   (off_t)mo.offset);
+    if (q == MAP_FAILED)
+        return fail("mmap(batch,2)");
+    printf("i915probe: batch object: one map wrote 0x%08x, a second map reads "
+           "0x%08x\n", MI_BATCH_BUFFER_END, ((volatile uint32_t *)q)[0]);
+    munmap(q, 4096);
+
     struct drm_i915_gem_exec_object2 eo;
     memset(&eo, 0, sizeof(eo));
     eo.handle = c.handle;
