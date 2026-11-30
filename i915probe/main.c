@@ -226,8 +226,14 @@ static int probe_submit(int fd, uint32_t ctx_id) {
     eb.flags  = I915_EXEC_RENDER | I915_EXEC_NO_RELOC | I915_EXEC_BATCH_FIRST;
     eb.rsvd1  = ctx_id;
 
-    if (ioctl(fd, DRM_IOCTL_I915_GEM_EXECBUFFER2, &eb) != 0)
-        return fail("GEM_EXECBUFFER2");
+    /* CactLibC's ioctl() returns the raw syscall value and does NOT set errno,
+     * so a failure shows up as a negative return, not as errno. */
+    long r = ioctl(fd, DRM_IOCTL_I915_GEM_EXECBUFFER2, &eb);
+    if (r != 0) {
+        printf("i915probe: GEM_EXECBUFFER2 failed: ret=%ld (see dmesg: "
+               "\"i915: execbuf: ...\")\n", r);
+        return 1;
+    }
     printf("i915probe: GEM_EXECBUFFER2 ok (batch at 0x%lx ran, seqno waited)\n",
            (unsigned long)eo.offset);
     return 0;
