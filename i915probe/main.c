@@ -59,6 +59,31 @@ struct drm_i915_gem_wait {
     int64_t  timeout_ns;
 };
 
+struct drm_i915_gem_exec_object2 {
+    uint32_t handle;
+    uint32_t relocation_count;
+    uint64_t relocs_ptr;
+    uint64_t alignment;
+    uint64_t offset;        /* in/out: softpin / bound graphics address */
+    uint64_t flags;         /* EXEC_OBJECT_* */
+    uint64_t rsvd1;
+    uint64_t rsvd2;
+};
+
+struct drm_i915_gem_execbuffer2 {
+    uint64_t buffers_ptr;
+    uint32_t buffer_count;
+    uint32_t batch_start_offset;
+    uint32_t batch_len;
+    uint32_t DR1;
+    uint32_t DR4;
+    uint32_t num_cliprects;
+    uint64_t cliprects_ptr;
+    uint64_t flags;
+    uint64_t rsvd1;         /* context id */
+    uint64_t rsvd2;
+};
+
 struct drm_i915_gem_vm_control {
     uint64_t extensions;   /* user pointer; must be 0 */
     uint32_t flags;
@@ -130,6 +155,7 @@ struct drm_i915_query_engine_info {
 #define DRM_IOCTL_I915_GEM_CONTEXT_CREATE  DRM_IOWR(DRM_COMMAND_BASE + 0x2d, struct drm_i915_gem_context_create_ext)
 #define DRM_IOCTL_I915_GEM_CONTEXT_DESTROY DRM_IOW(DRM_COMMAND_BASE + 0x2e, struct drm_i915_gem_context_destroy)
 #define DRM_IOCTL_I915_QUERY             DRM_IOWR(DRM_COMMAND_BASE + 0x39, struct drm_i915_query)
+#define DRM_IOCTL_I915_GEM_EXECBUFFER2   DRM_IOWR(DRM_COMMAND_BASE + 0x29, struct drm_i915_gem_execbuffer2)
 #define DRM_IOCTL_I915_GEM_VM_CREATE     DRM_IOWR(DRM_COMMAND_BASE + 0x3a, struct drm_i915_gem_vm_control)
 #define DRM_IOCTL_I915_GEM_VM_DESTROY    DRM_IOWR(DRM_COMMAND_BASE + 0x3b, struct drm_i915_gem_vm_control)
 #define DRM_IOCTL_I915_GEM_CREATE_EXT    DRM_IOWR(DRM_COMMAND_BASE + 0x3c, struct drm_i915_gem_create_ext)
@@ -144,9 +170,67 @@ struct drm_i915_query_engine_info {
 #define I915_CONTEXT_CREATE_EXT_SETPARAM 0
 #define I915_CONTEXT_PARAM_VM            0x9
 
+#define I915_EXEC_RING_MASK   0x3fu
+#define I915_EXEC_RENDER      (1u << 0)
+#define I915_EXEC_NO_RELOC    (1u << 11)
+#define I915_EXEC_BATCH_FIRST (1u << 18)
+
+#define EXEC_OBJECT_WRITE     (1u << 2)
+#define EXEC_OBJECT_PINNED    (1u << 4)
+
+#define MI_BATCH_BUFFER_END   0x05000000u   /* MI_INSTR(0x0a, 0) */
+
 static int fail(const char *what) {
     printf("i915probe: %s failed: errno=%d\n", what, errno);
     return 1;
+}
+
+/* Submit an empty batch on the render engine through ctx_id: allocate a batch
+ * object, write MI_BATCH_BUFFER_END into it, pin it in the VM at a fixed
+ * graphics address and issue GEM_EXECBUFFER2.  The driver runs the batch and
+ * returns once its seqno lands. */
+static int probe_submit(int fd, uint32_t ctx_id) {
+    struct drm_i915_gem_create c;
+    memset(&c, 0, sizeof(c));
+    c.size = 4096;
+    if (ioctl(fd, DRM_IOCTL_I915_GEM_CREATE, &c) != 0)
+        return fail("GEM_CREATE(batch)");
+
+    struct drm_i915_gem_mmap_offset mo;
+    memset(&mo, 0, sizeof(mo));
+    mo.handle = c.handle;
+    mo.flags = 1;                            /* WC */
+    if (ioctl(fd, DRM_IOCTL_I915_GEM_MMAP_OFFSET, &mo) != 0)
+        return fail("GEM_MMAP_OFFSET(batch)");
+
+    void *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
+                   (off_t)mo.offset);
+    if (p == MAP_FAILED)
+        return fail("mmap(batch)");
+    ((volatile uint32_t *)p)[0] = MI_BATCH_BUFFER_END;
+    ((volatile uint32_t *)p)[1] = 0;
+    munmap(p, 4096);
+
+    struct drm_i915_gem_exec_object2 eo;
+    memset(&eo, 0, sizeof(eo));
+    eo.handle = c.handle;
+    eo.offset = 0x100000;                    /* softpin graphics address in the VM */
+    eo.flags  = EXEC_OBJECT_PINNED;
+
+    struct drm_i915_gem_execbuffer2 eb;
+    memset(&eb, 0, sizeof(eb));
+    eb.buffers_ptr        = (uint64_t)(uintptr_t)&eo;
+    eb.buffer_count       = 1;
+    eb.batch_start_offset = 0;
+    eb.batch_len          = 8;
+    eb.flags  = I915_EXEC_RENDER | I915_EXEC_NO_RELOC | I915_EXEC_BATCH_FIRST;
+    eb.rsvd1  = ctx_id;
+
+    if (ioctl(fd, DRM_IOCTL_I915_GEM_EXECBUFFER2, &eb) != 0)
+        return fail("GEM_EXECBUFFER2");
+    printf("i915probe: GEM_EXECBUFFER2 ok (batch at 0x%lx ran, seqno waited)\n",
+           (unsigned long)eo.offset);
+    return 0;
 }
 
 /* GEM_VM_CREATE, then bind a context to it through the SETPARAM(VM) extension
@@ -183,6 +267,10 @@ static int probe_vm_and_context(int fd, int cycle) {
         return fail("GEM_CONTEXT_CREATE(ext)");
     printf("i915probe: [%d] GEM_CONTEXT_CREATE -> ctx_id %u bound to vm %u\n",
            cycle, chain.cre.ctx_id, vm.vm_id);
+
+    int rc = probe_submit(fd, chain.cre.ctx_id);
+    if (rc)
+        return rc;
 
     struct drm_i915_gem_context_destroy cd;
     memset(&cd, 0, sizeof(cd));
