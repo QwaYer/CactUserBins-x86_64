@@ -312,8 +312,9 @@ static uint64_t obj_symcount(const ldd_obj *o)
             uint32_t bloom     = gh[2];
             if (bloom > 4096) bloom = 4096;
             if (nbuckets) {
+                /* bloom entries are Elf64_Xword (8 bytes), not 4 */
                 const uint32_t *buckets = (const uint32_t *)obj_vaddr(o,
-                    o->gnu_hash + 16 + bloom * 4, nbuckets * 4);
+                    o->gnu_hash + 16 + bloom * 8, nbuckets * 4);
                 if (buckets) {
                     uint32_t maxb = 0, i, ci, guard;
                     for (i = 0; i < nbuckets; i++)
@@ -322,7 +323,7 @@ static uint64_t obj_symcount(const ldd_obj *o)
                     ci = maxb - symoffset;
                     for (guard = 0; guard < 65536; guard++, ci++) {
                         const uint32_t *c = (const uint32_t *)obj_vaddr(o,
-                            o->gnu_hash + 16 + bloom * 4 + nbuckets * 4 + ci * 4, 4);
+                            o->gnu_hash + 16 + bloom * 8 + nbuckets * 4 + ci * 4, 4);
                         if (!c) break;
                         if (*c & 1u) return symoffset + ci + 1;
                     }

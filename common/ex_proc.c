@@ -17,6 +17,7 @@
 #include "common/ex_util.h"
 
 #include <unistd.h>
+#include <sys/mount.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>

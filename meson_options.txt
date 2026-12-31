@@ -15,3 +15,9 @@ option('drmuapi', type: 'string', value: '../CactKernel-x86_64/Cact/drivers/gpu/
 
 option('grub_repo', type: 'string', value: '../GrubRepo-for-Cact-x86',
   description: 'grubrepo: menu templates + tools used to generate cact-rootfs\'s grub.cfg, relative or absolute')
+
+option('mesa_inc', type: 'string', value: '../CactMesa3D-x86_64/include',
+  description: 'Mesa include directory (EGL/GLES headers) for the egltest tool, relative or absolute')
+
+option('mesa_lib', type: 'string', value: '../LocalRepoCactOS-x86_64/lib',
+  description: 'directory holding the staged Mesa libraries (libEGL.so, libGLESv2.so) that egltest links against, relative or absolute')

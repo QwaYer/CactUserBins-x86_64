@@ -105,7 +105,7 @@ static void fill_sin(struct sockaddr_in *a, uint32_t ip_h, uint16_t port_h) {
     memset(a, 0, sizeof(*a));
     a->sin_family = AF_INET;
     a->sin_port   = htons(port_h);
-    a->sin_addr   = htonl(ip_h);
+    a->sin_addr.s_addr = htonl(ip_h);
 }
 
 /* IPv6 counterpart: sixteen big-endian octets and a port in host order. */

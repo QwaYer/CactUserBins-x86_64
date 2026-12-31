@@ -36,6 +36,10 @@ _cactlib = get_option('cactlib')
 cactlib = _cactlib.startswith('/') ? _cactlib : src_root / _cactlib
 _soleinc = get_option('cactsoleinc')
 cactsoleinc = _soleinc.startswith('/') ? _soleinc : src_root / _soleinc
+_mesa_inc = get_option('mesa_inc')
+mesa_inc = _mesa_inc.startswith('/') ? _mesa_inc : src_root / _mesa_inc
+_mesa_lib = get_option('mesa_lib')
+mesa_lib = _mesa_lib.startswith('/') ? _mesa_lib : src_root / _mesa_lib
 _lr_bin = get_option('lr_bin')
 lr_bin = _lr_bin.startswith('/') ? _lr_bin : src_root / _lr_bin
 _lr_sbin = get_option('lr_sbin')
@@ -102,6 +106,8 @@ apps = [
   'test', 'expr', 'factor',
   'xargs', 'timeout', 'pidof', 'killall', 'lscpu', 'mountpoint', 'truncate',
   'more', 'cal', 'tree', 'tar', 'nc', 'dns',
+  # Mesa graphics bring-up: EGL + GLES2 pbuffer render check (see egltest/).
+  'egltest',
   # cactsole bridge tools: they send requests to the shell over $CACT_CTL_FD
   # (see common/ex_shell.c) instead of being shell builtins.
   'cd', 'export', 'unset', 'exit', 'jobs', 'fg', 'bg', 'help',
@@ -164,6 +170,14 @@ foreach app : apps
   use_common = true
   app_c_args = c_args
   extra_libs = []
+  if app == 'egltest'
+    # The EGL/GLES2 frontends come from the Mesa port (staged into LocalRepo/lib).
+    # The tool links them directly, so ld.so loads them — and their own
+    # libgallium_dri / libLLVM dependencies — as DT_NEEDED (the streaming path),
+    # rather than the whole-file read dlopen() would do.
+    app_c_args += '-I' + mesa_inc
+    extra_libs = [mesa_lib / 'libEGL.so', mesa_lib / 'libGLESv2.so']
+  endif
   if app == 'i915probe'
     # i915probe drives the i915 driver through the kernel DRM uapi headers.
     app_c_args += '-I' + drmuapi
